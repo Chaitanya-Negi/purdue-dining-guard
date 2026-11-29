@@ -260,6 +260,19 @@ public class MenuFetcher {
                     return;
                 }
 
+                // ingredient lookups are only needed for beef, pork, etc.
+                boolean needsIngredients =
+                        MenuFilter.hasIngredientRestrictions(options.avoid);
+
+                IngredientFetcher ingredientFetcher =
+                        new IngredientFetcher(client);
+
+                if (needsIngredients) {
+                    System.out.println(
+                            "\nLooking up ingredients, this may take a moment..."
+                    );
+                }
+
                 // store filtering results before printing
                 List<MealResults> safeItems = new ArrayList<>();
                 List<MealResults> unknownItems = new ArrayList<>();
@@ -292,6 +305,23 @@ public class MenuFetcher {
                                             options.avoid,
                                             options.requireVegetarian
                                     );
+
+                            // look up ingredients only when it can change the result
+                            if (needsIngredients
+                                    && item != null
+                                    && item.NutritionReady
+                                    && result != MenuFilter.FilterResult.UNSAFE) {
+
+                                String ingredientText =
+                                        ingredientFetcher.getIngredients(item.ID);
+
+                                result = MenuFilter.checkItem(
+                                        item,
+                                        options.avoid,
+                                        options.requireVegetarian,
+                                        ingredientText
+                                );
+                            }
 
                             switch (result) {
                                 case SAFE:
@@ -338,6 +368,13 @@ public class MenuFetcher {
 
                 System.out.println("Total items: "
                         + (safeCount + unsafeCount + unknownCount));
+
+                if (ingredientFetcher.getFailedLookups() > 0) {
+                    System.out.println(
+                            "Ingredient lookups that failed: "
+                            + ingredientFetcher.getFailedLookups()
+                    );
+                }
 
             } catch (JsonSyntaxException e) {
                 System.out.println("Error: The API returned invalid JSON.");

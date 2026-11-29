@@ -8,6 +8,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class IngredientFetcher {
@@ -17,7 +18,8 @@ public class IngredientFetcher {
 
     private static final String QUERY =
             "query ($id: Guid!) { itemByItemId(itemId: $id) { "
-            + "itemId name ingredients isNutritionReady } }";
+            + "itemId name ingredients isNutritionReady "
+            + "components { itemId name isNutritionReady } } }";
 
     static class Response {
         Data data;
@@ -31,6 +33,13 @@ public class IngredientFetcher {
         String itemId;
         String name;
         String ingredients;
+        boolean isNutritionReady;
+        List<Component> components;
+    }
+
+    static class Component {
+        String itemId;
+        String name;
         boolean isNutritionReady;
     }
 
@@ -47,7 +56,12 @@ public class IngredientFetcher {
         return failedLookups;
     }
 
+    // returns the ingredient text for an item or null if it is not available
     public String getIngredients(String itemId) {
+        return lookup(itemId, true);
+    }
+
+    private String lookup(String itemId, boolean allowComponents) {
 
         if (itemId == null || itemId.isBlank()) {
             return null;
@@ -57,7 +71,7 @@ public class IngredientFetcher {
             return cache.get(itemId);
         }
 
-        String result = fetchIngredients(itemId);
+        String result = fetchIngredients(itemId, allowComponents);
 
         if (result == null) {
             failedLookups++;
@@ -67,7 +81,7 @@ public class IngredientFetcher {
         return result;
     }
 
-    private String fetchIngredients(String itemId) {
+    private String fetchIngredients(String itemId, boolean allowComponents) {
 
         ItemData item = fetchItem(itemId);
 
@@ -75,11 +89,36 @@ public class IngredientFetcher {
             return null;
         }
 
-        if (item.ingredients == null || item.ingredients.isBlank()) {
-            return null;
+        if (item.ingredients != null && !item.ingredients.isBlank()) {
+            return item.ingredients;
         }
 
-        return item.ingredients;
+        // in composite dishes combine the ingredients of every component
+        if (allowComponents
+                && item.components != null
+                && !item.components.isEmpty()) {
+
+            StringBuilder combined = new StringBuilder();
+
+            for (Component component : item.components) {
+
+                if (component == null) {
+                    continue;
+                }
+
+                String text = lookup(component.itemId, false);
+
+                if (text == null) {
+                    return null;
+                }
+
+                combined.append(text).append("; ");
+            }
+
+            return combined.toString();
+        }
+
+        return null;
     }
 
     private ItemData fetchItem(String itemId) {
@@ -122,19 +161,5 @@ public class IngredientFetcher {
             Thread.currentThread().interrupt();
             return null;
         }
-    }
-
-    public static void main(String[] args) {
-
-        if (args.length == 0) {
-            System.out.println("Usage: IngredientFetcher <item id>");
-            return;
-        }
-
-        IngredientFetcher fetcher =
-                new IngredientFetcher(HttpClient.newHttpClient());
-
-        System.out.println(fetcher.getIngredients(args[0]));
-        System.out.println("Failed lookups: " + fetcher.getFailedLookups());
     }
 }
