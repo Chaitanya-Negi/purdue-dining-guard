@@ -309,7 +309,7 @@ The current version retrieves and parses menu data, filters food items based on 
 
 ## Demo
 
-Video demonstration coming soon.
+[Watch the video walkthrough on YouTube](https://www.youtube.com/watch?v=LcuURH-bA3w)
 
 ## Author
 
